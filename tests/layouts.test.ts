@@ -19,6 +19,13 @@ function require(request: string): unknown {
 	finally { moduleInternals._load = original; }
 }
 
+// CodeMirror falls back to the legacy keyCode for Ctrl chords in jsdom.
+function ctrlChord(key: string, code: string, legacyKeyCode: number, init: KeyboardEventInit = {}): KeyboardEvent {
+	const event = new KeyboardEvent("keydown", { key, code, ctrlKey: true, bubbles: true, cancelable: true, ...init });
+	Object.defineProperty(event, "keyCode", { value: legacyKeyCode });
+	return event;
+}
+
 //#region Fenced layouts
 
 describe("Fenced parser and templates", () => {
@@ -1616,9 +1623,9 @@ describe("Marker and fenced Live Preview", () => {
     const child = h.open(0)!; expect(child.state.doc.toString()).toBe("  Left  ");
     h.edit(child, 0, child.state.doc.length, "  Edited  ");
     expect(h.view.state.doc.toString()).toBe(original.replace("  Left  ", "  Edited  "));
-    child.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true, bubbles: true, cancelable: true })); await settle();
+    child.contentDOM.dispatchEvent(ctrlChord("z", "KeyZ", 90)); await settle();
     expect(h.view.state.doc.toString()).toBe(original); expect(h.child()?.state.doc.toString()).toBe("  Left  ");
-    h.child()!.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Z", code: "KeyZ", keyCode: 90, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); await settle();
+    h.child()!.contentDOM.dispatchEvent(ctrlChord("Z", "KeyZ", 90, { shiftKey: true })); await settle();
     expect(h.view.state.doc.toString()).toBe(original.replace("  Left  ", "  Edited  ")); expect(h.child()?.state.doc.toString()).toBe("  Edited  ");
     h.child()!.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); await settle();
     expect(h.child()).toBeNull(); expect(h.open(0)?.state.doc.toString()).toBe("  Edited  "); expect(h.items()[1]).toBe(sibling);
@@ -1688,10 +1695,10 @@ describe("Marker and fenced Live Preview", () => {
       h.edit(child, "First ".length, "First ".length, `new${child.state.lineBreak}`);
       expect(padding("Second paragraph")).toBe("20px");
       expect(h.view.state.doc.toString()).toBe(original.replace("First paragraph", `First new${newline}paragraph`));
-      child.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true, bubbles: true, cancelable: true })); await settle();
+      child.contentDOM.dispatchEvent(ctrlChord("z", "KeyZ", 90)); await settle();
       expect(h.view.state.doc.toString()).toBe(original); expect(h.child()).toBe(child);
       expect(padding("First paragraph")).toBe("32px"); expect(padding("Second paragraph")).toBe("20px");
-      child.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Z", code: "KeyZ", keyCode: 90, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); await settle();
+      child.contentDOM.dispatchEvent(ctrlChord("Z", "KeyZ", 90, { shiftKey: true })); await settle();
       expect(padding("Second paragraph")).toBe("20px");
       expect(h.view.state.doc.toString()).toBe(original.replace("First paragraph", `First new${newline}paragraph`));
     } finally {
@@ -1959,7 +1966,7 @@ describe("Marker and fenced Live Preview", () => {
   it("selects only the focused column using the local Mod-a keymap and public app scope", async () => {
     const h = runtime(marker); await settle(); const child = h.open(0)!; const parentSelection = h.view.state.selection;
     child.dispatch({ selection: { anchor: 2 } });
-    const local = new KeyboardEvent("keydown", { key: "a", code: "KeyA", keyCode: 65, ctrlKey: true, bubbles: true, cancelable: true });
+    const local = ctrlChord("a", "KeyA", 65);
     child.contentDOM.dispatchEvent(local);
     expect(local.defaultPrevented).toBe(true); expect(child.state.selection.main.from).toBe(0); expect(child.state.selection.main.to).toBe(child.state.doc.length);
     expect(document.activeElement).toBe(child.contentDOM); expect(h.view.state.selection.eq(parentSelection)).toBe(true);
@@ -2024,9 +2031,9 @@ describe("Marker and fenced Live Preview", () => {
 
   it("delegates undo and redo to the public parent editor and synchronizes the active editor", async () => {
     const h = runtime(marker); await settle(); const child = h.open(0)!; h.edit(child, 0, 4, "Changed");
-    child.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true, bubbles: true, cancelable: true })); await settle();
+    child.contentDOM.dispatchEvent(ctrlChord("z", "KeyZ", 90)); await settle();
     expect(h.undo).toHaveBeenCalledOnce(); expect(h.view.state.doc.toString()).toBe(marker); expect(h.child()?.state.doc.toString()).toBe("Left");
-    h.child()!.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Z", code: "KeyZ", keyCode: 90, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); await settle();
+    h.child()!.contentDOM.dispatchEvent(ctrlChord("Z", "KeyZ", 90, { shiftKey: true })); await settle();
     expect(h.redo).toHaveBeenCalledOnce(); expect(h.view.state.doc.toString()).toBe(marker.replace("Left", "Changed")); expect(h.child()?.state.doc.toString()).toBe("Changed");
   });
 
